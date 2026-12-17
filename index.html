@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Centro de mando · NEO</title>
+<!-- Generado por herramientas/construir.js: no editar. Sin datos: los datos están en la hoja de Google de la empresa. -->
+<link rel="icon" href="comun/neo-logo.png">
+<link rel="stylesheet" href="comun/marca.css">
+<script>var URL_NUCLEO = "https://script.google.com/macros/s/AKfycbwgtAvtOP6RGxkAr-gIkk3WfLwe3fZKc9Dvheo1XPpCk0QVORNEpKHOqpzf6fsqK5qh/exec";</script>
+</head>
+<body>
+<div id="pantalla-entrada" class="entrada" hidden>
+  <form class="tarjeta" id="form-entrada" autocomplete="on">
+    <img src="comun/neo-logo.png" alt="NEO Inversiones Inmobiliarias">
+    <h1>Centro de mando</h1>
+    <p class="sutil" id="entrada-subtitulo">Elegí tu nombre y poné tu contraseña.</p>
+    <div id="entrada-mensaje"></div>
+    <div class="campo">
+      <label for="entrada-nombre">Nombre</label>
+      <select id="entrada-nombre" required></select>
+    </div>
+    <div class="campo">
+      <label for="entrada-clave">Contraseña</label>
+      <input type="password" id="entrada-clave" autocomplete="current-password" required>
+      <span class="ayuda" id="entrada-ayuda"></span>
+    </div>
+    <button class="btn primario" type="submit" id="entrada-boton">Entrar</button>
+  </form>
+</div>
+
+<div id="pantalla-app" hidden>
+  <header class="barra-sup">
+    <img src="comun/neo-logo.png" alt="NEO Inversiones Inmobiliarias">
+    <span class="app-nombre">Centro de mando</span>
+    <span class="espacio"></span>
+    <span class="quien" id="quien"></span>
+    <button class="btn" type="button" id="boton-salir">Salir</button>
+  </header>
+  <div class="marco">
+    <nav class="lateral" id="lateral" aria-label="Menú"></nav>
+    <main class="contenido" id="contenido" tabindex="-1"></main>
+  </div>
+</div>
+
+<script src="comun/conexion.js"></script>
+<script src="nucleo.js"></script>
+</body>
+</html>
