@@ -2323,7 +2323,7 @@ var CENTRO = (function () {
     }).join('') : '<p class="sutil" style="margin:0">Todavía no tenés obras en Planificación. ' + (puedeEmpezar ? 'Empezá una de la lista de abajo.' : 'Cuando Planificación empiece una de tus obras, va a aparecer acá.') + '</p>') + '</div>';
     if (d.disponibles.length) html += '<div class="tarjeta cm-tarjeta"><h2>Para empezar</h2><p class="sutil" style="margin:-6px 0 10px">Obras de la lista del centro de mando que todavía no están en Planificación.</p>'
       + d.disponibles.map(function (o) { return '<div class="cm-fila"><div><b>' + escH(o.nombre) + '</b></div><button class="btn" data-empezar="' + o.id + '">Empezar obra</button></div>'; }).join('') + '</div>';
-    html += tarjetaEjemplo();
+    if (!d.obras.length) html += tarjetaEjemplo();   // el ejemplo ficticio solo mientras no haya obras propias (pedido de Juanma, 17.12.2026)
     var z = pantalla(html);
     z.querySelectorAll('[data-abrir]').forEach(function (b) { b.onclick = function () { abrir(Number(b.dataset.abrir)); }; });
     z.querySelectorAll('[data-empezar]').forEach(function (b) {
