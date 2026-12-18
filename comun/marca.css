@@ -27,7 +27,9 @@ h3 { font-weight: 600; font-size: 15px; margin: 0 0 8px; }
 p { line-height: 1.45; }
 .sutil { color: var(--negro-60); font-weight: 300; }
 .num { font-variant-numeric: tabular-nums; }
-a { color: var(--negro); text-decoration-color: var(--naranja); text-underline-offset: 3px; }
+a { color: var(--negro); text-decoration: none; }
+a:not(.btn, .area, .lateral a) { color: var(--naranja); font-weight: 600; transition: color .2s; }   /* enlaces sin subrayado: naranja NEO (pedido de Juanma, 18.12.2026) */
+a:not(.btn, .area, .lateral a):hover { color: #D9431A; }
 :focus-visible { outline: 2px solid var(--naranja); outline-offset: 2px; }
 [hidden] { display: none !important; }
 
