@@ -154,7 +154,8 @@
       return h('a.area', { href: a.enlace || '#inicio', target: externo ? '_blank' : null, rel: externo ? 'noopener' : null },
         h('b', a.nombre),
         h('span', 'Tu rol: ' + a.rol.replace(/_/g, ' ') + (a.obras === 'todas' ? ' · todas las obras' : ' · ' + a.obras.length + ' obra(s)')),
-        a.estado === 'en_prueba' ? h('div', { style: 'margin-top:8px' }, h('span.etiqueta.atencion', 'En prueba: solo administración')) : null);
+        a.estado === 'en_prueba' ? h('div', { style: 'margin-top:8px' }, h('span.etiqueta.atencion', 'En prueba: solo administración')) : null,
+        avisoServidor(a));
     })));
     cont.appendChild(t);
     if (yo.copias) {
@@ -162,6 +163,14 @@
         h('p', yo.copias.ultima ? 'Última copia: ' + yo.copias.ultima + ' · ' + guardadas(yo.copias.cantidad) + '.' : 'Todavía no hay copias.'),
         h('a.btn', { href: '#copias' }, 'Ver copias')));
     }
+  }
+
+  /** En Inicio, solo para la administración: «El servidor no responde» en la tarjeta del área (respuesta 4 de Juanma). */
+  function avisoServidor(a) {
+    if (estado.yo.rol !== 'administrador' || !a.servidor || !window.EstadoServidor) return null;
+    var e = EstadoServidor.estado({ estado: a.estado, direccion_exec: 'https://', conClave: true, servidor: a.servidor });
+    if (e.clave !== 'no_responde') return null;
+    return h('div.aviso-servidor', h('span.etiqueta.atencion', 'El servidor no responde'), h('span', 'Revisado ' + e.debajo + '. Detalle en Administración → Áreas.'));
   }
 
   // ---------- Obras ----------
@@ -376,14 +385,47 @@
     cont.appendChild(msg); cont.appendChild(tabla); cargando(tabla);
     estado.adm = null;
     cargarAdmin().then(function (a) {
-      vaciar(tabla).appendChild(a.areas.length ? h('table', h('thead', h('tr', h('th', 'Área'), h('th', 'Estado'), h('th', 'Enlace'), h('th', 'Roles'), h('th', 'Clave'))),
-        h('tbody', a.areas.map(function (ar) {
+      var ahora = new Date(), estados = a.areas.map(function (ar) { return EstadoServidor.estado(ar, ahora); });
+      var viejo = estados.filter(function (e) { return e.clave === 'sin_dato'; })[0];
+      if (viejo) mensaje(msg, viejo.avisoLista);
+      vaciar(tabla).appendChild(a.areas.length ? h('div', h('table', h('thead', h('tr', h('th', 'Área'), h('th', 'Estado'), h('th', 'Servidor'), h('th', 'Enlace'), h('th', 'Roles'), h('th', 'Clave'))),
+        h('tbody', a.areas.map(function (ar, i) {
           return h('tr.clic', { onclick: function () { editarArea(cont, ar); } }, h('td', h('b', ar.nombre), h('div.sutil', ar.id)),
             h('td', h('span.etiqueta' + (ar.estado === 'activa' ? '.ok' : ar.estado === 'en_prueba' ? '.atencion' : ''), a.estadosArea[ar.estado])),
+            celdaServidor(estados[i]),
             h('td.sutil', ar.enlace), h('td', ar.roles.split(',').join(' · ')),
             h('td', ar.conClave ? 'Generada' : h('span.etiqueta.atencion', 'Falta')));
-        }))) : h('p.sutil', 'Todavía no hay áreas registradas.'));
+        }))), h('p.sutil.nota-tabla', 'El núcleo revisa los servidores cada 15 minutos. Tocá un área para ver el detalle.')) : h('p.sutil', 'Todavía no hay áreas registradas.'));
     }).catch(function (e) { vaciar(tabla); fallo(msg, e); });
+  }
+
+  function etiquetaServidor(e) {
+    return e.color ? h('span.etiqueta' + (e.color === 'gris' ? '' : '.' + e.color), e.palabra) : h('span.sutil', e.palabra);
+  }
+  function celdaServidor(e) { return h('td.servidor', etiquetaServidor(e), e.debajo ? h('div.sutil', e.debajo) : null); }
+  function tarjetaServidor(ar) {
+    var e = EstadoServidor.estado(ar);
+    return h('div.tarjeta', h('h2', 'Servidor del área'),
+      h('div.servidor-estado', etiquetaServidor(e), h('span', e.detalle)),
+      e.pasos ? h('div', h('p', h('b', 'Qué revisar, en este orden:')), h('ol.pasos', e.pasos.map(function (t) { return h('li', t); }))) : null,
+      h('p.sutil', e.consejo));
+  }
+  /** Botón que copia un texto y avisa: «✓ Copiada» 4 s; si el navegador no deja, marca el texto para Ctrl+C. */
+  function botonCopiar(texto, rotulo, hecho, clase, alCopiar, marcar) {
+    var b = h('button.btn' + (clase || ''), { type: 'button' }, rotulo);
+    b.addEventListener('click', function () {
+      var ok = function () {
+        b.textContent = '✓ ' + hecho; b.classList.add('copiado');
+        setTimeout(function () { b.textContent = rotulo; b.classList.remove('copiado'); }, 4000);
+        if (alCopiar) alCopiar(true);
+      };
+      var mal = function () {
+        if (marcar) { var r = document.createRange(); r.selectNodeContents(marcar); var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r); }
+        if (alCopiar) alCopiar(false);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(texto).then(ok, mal); else mal();
+    });
+    return b;
   }
 
   function editarArea(cont, ar) {
@@ -416,11 +458,29 @@
       gen.addEventListener('click', function () {
         if (ar.conClave && !confirm('La clave nueva deja sin valor los pases emitidos y hay que ponerla en el área. ¿Seguir?')) return;
         ocupado(gen, C.llamar('claveArea', ar.id)).then(function (r) {
+          var copiada = false, renglon = h('p.renglon-copia'), clave = h('div.clave-unica', r.clave), confirmar = h('div');
+          var copiar = botonCopiar(r.clave, 'Copiar la clave', 'Copiada', '.primario', function (ok) {
+            if (ok) { copiada = true; vaciar(confirmar); var d = new Date(); renglon.textContent = 'Copiada a las ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) + '. Pegala en el área antes de salir de esta pantalla.'; }
+            else renglon.textContent = 'No se pudo copiar sola: la clave quedó marcada, copiala con Ctrl+C.';
+          }, clave);
+          var ocultar = h('button.btn', { type: 'button' }, 'Listo, ocultar la clave');
+          ocultar.addEventListener('click', function () {
+            if (copiada) { vaciar(zonaClave); return; }
+            vaciar(confirmar).appendChild(h('div.mensaje.error', { role: 'alert' }, h('b', 'Todavía no copiaste la clave.'), ' Si la ocultás, para volver a tenerla hay que generar otra.',
+              h('div.acciones', { style: 'margin-top:10px' },
+                h('button.btn', { type: 'button', onclick: function () { vaciar(zonaClave); } }, 'Ocultarla igual'),
+                h('button.btn', { type: 'button', onclick: function () { vaciar(confirmar); } }, 'Volver'))));
+          });
           vaciar(zonaClave).appendChild(h('div',
-            h('p', 'Copiala ahora en las propiedades del script del área, con el nombre CLAVE_AREA. No se vuelve a mostrar.'),
-            h('div.clave-unica', r.clave),
-            h('div.acciones', { style: 'margin-top:10px' }, h('button.btn', { type: 'button', onclick: function () { navigator.clipboard && navigator.clipboard.writeText(r.clave); } }, 'Copiar'),
-              h('button.btn', { type: 'button', onclick: function () { vaciar(zonaClave); } }, 'Ya la copié: ocultar'))));
+            h('div.mensaje.ok', { role: 'status' }, h('b', 'Clave nueva generada.'), ' Copiala ahora: no se vuelve a mostrar.'),
+            h('div.clave-fila', clave, copiar), renglon,
+            h('ol.pasos',
+              h('li', 'Copiá la clave.'),
+              h('li', 'En el editor del área: Configuración del proyecto → Propiedades del script → ', h('code', 'CLAVE_AREA'), ' ',
+                botonCopiar('CLAVE_AREA', 'Copiar', 'Copiado', '.chico'), ' (si ya existe, reemplazá el valor) y guardá.'),
+              h('li', 'En unos 15 minutos, «Servidor del área» de esta ficha tiene que decir «Responde».')),
+            confirmar,
+            h('div.acciones', { style: 'margin-top:10px' }, ocultar)));
           ar.conClave = true; estado.adm = null; gen.textContent = 'Cambiar la clave';
         }).catch(function (e) { mensaje(msg, e.message); });
       });
@@ -430,6 +490,7 @@
           mensaje(msg, 'Pase emitido para ' + ar.nombre + '. Vence ' + new Date(r.vence).toLocaleString('es-AR', { hour12: false, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + '.', 'ok');
         }).catch(function (e) { mensaje(msg, e.message); });
       });
+      cont.appendChild(tarjetaServidor(ar));
       cont.appendChild(h('div.tarjeta', h('h2', 'Clave del área'),
         h('p.sutil', 'El núcleo firma los pases de esta área con su clave propia; el área la guarda en sus propiedades del script, nunca en el código.'),
         h('div.acciones', gen, probar), zonaClave));

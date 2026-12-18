@@ -2479,7 +2479,7 @@ var CENTRO = (function () {
     location.hash = 'inicio';
     ponerObra(normalizar(structuredClone(EJEMPLO)));
     st.base = JSON.stringify(obra);
-    franja('info', 'Ejemplo ficticio: podés cambiar, simular y armar el informe; nada se guarda.', [['Entendido', ocultarFranja]]);
+    franja('info', 'Ejemplo ficticio: podés cambiar, simular y armar el informe; nada se guarda. Para conservar tus cambios, descargalos en «Abrir y guardar».', [['Entendido', ocultarFranja]]);
   }
 
   // ---------- franja de avisos (choque de versión, rol, ejemplo) ----------
@@ -2607,7 +2607,10 @@ var CENTRO = (function () {
     mostrarObras(q ? Number(q[1]) : Number(leerLS(K_OBRA)) || null);
   }
 
-  return { modo: function () { return st.modo; }, arrancar: arrancar, permitido: permitido, cambio: cambio, textoChip: textoChip, estadoChip: estadoChip, termino: termino,
+  /** En una obra del servidor, si el rol puede cambiar el plan (abrir un archivo, vaciar o importar el Excel lo reemplazan). */
+  function puedeCambiarPlan() { return st.modo !== 'servidor' || !!(st.obra && st.obra.editables.indexOf('plan') >= 0); }
+
+  return { modo: function () { return st.modo; }, puedeCambiarPlan: puedeCambiarPlan, arrancar: arrancar, permitido: permitido, cambio: cambio, textoChip: textoChip, estadoChip: estadoChip, termino: termino,
     _estado: function () { return st; }, _enviar: enviar };
 })();
 
@@ -3648,7 +3651,6 @@ function obraVacia() {
     lluvia: Array(12).fill(0), inflacion: null, dolar: null, indirectoDia: 0 };
 }
 // En el centro de mando la obra llega del servidor del área (centro.js, CENTRO.arrancar): no se lee la del navegador.
-const sinGuardar = false;
 let obra = obraVacia();
 let pilaDeshacer = [], pilaRehacer = [], ultimoJSON = JSON.stringify(obra);   // para Deshacer y Rehacer: cada guardado apila la obra de antes
 // Cada cambio se controla con el rol (las partes que no puede cambiar vuelven atrás, con aviso) y se guarda en el servidor a los 2 s.
@@ -3708,7 +3710,6 @@ function fechaDe(dia, fin) { const c = calcular().cal; if (!c.conFechas) return 
 // ---------- utilidades de interfaz ----------
 let tMsj;
 function mensaje(txt, error = false) {
-  if (sinGuardar && !error) { txt += '. Ojo: este navegador no guarda la obra; usá «Guardar como archivo».'; error = true; }
   const m = $('#mensaje'); m.textContent = txt; m.className = 'mensaje-flotante visible' + (error ? ' error' : ''); clearTimeout(tMsj); tMsj = setTimeout(() => m.classList.remove('visible'), error ? 6500 : 3400);
 }
 function pintarChip() {
@@ -5284,7 +5285,7 @@ function cambiarCp(fn, codigos, ok) {
 }
 function bajarBytes(nombre, datos, tipo) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([datos], { type: tipo })); a.download = nombre; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000); mensaje(`Guardado como «${nombre}» en Descargas`);
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000); mensaje(`Descargado «${nombre}» en la carpeta Descargas`);
 }
 const archivoCp = (ext) => (obra.nombre || 'obra').replace(/[\\/:*?"<>|]/g, '').trim() + ' - cómputo y presupuesto.' + ext;
 function pComputo(c) {
@@ -7337,17 +7338,31 @@ function fichaComputo(t) {
   </div>`;
 }
 
+// Textos de «Abrir y guardar» según el modo (mejora 3 de la prueba, aprobada por Juanma el 18.12.2026): en una obra del centro
+// de mando no se ofrece el ejemplo ficticio, y quien no puede cambiar el plan solo ve «Descargar como archivo».
 function pArchivo(c) {
+  const enServidor = !conEjemplo(), soloBajar = enServidor && !CENTRO.puedeCambiarPlan();
+  const bajada = enServidor ? 'La obra se guarda sola en el centro de mando, dos segundos después de cada cambio, y la ven todos los que tienen permiso. Para tener una copia propia, descargala como archivo.'
+    : 'Ejemplo ficticio: los cambios no se guardan. Para conservarlos, descargalos como archivo.';
+  const botonBajar = `<button class="btn primario" id="bBajar">${ICO.bajar}Descargar como archivo</button>`;
+  if (soloBajar) {
+    c.innerHTML = `<div class="encabezado"><div><h1>Abrir y guardar</h1><p class="sutil">${bajada}</p></div></div>
+    <div class="tarjeta"><h2>Archivo de la obra</h2><p class="sutil">Tu rol no puede cambiar el plan: abrir un archivo, vaciar la obra o importar el Excel quedan para Planificación.</p>
+      <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap">${botonBajar}</div></div>`;
+    $('#bBajar', c).onclick = bajar;
+    return;
+  }
   c.innerHTML = `
-  <div class="encabezado"><div><h1>Abrir y guardar</h1><p class="sutil">La obra se guarda sola en este navegador. Para conservarla o pasarla a otra PC, guardala como archivo.</p></div></div>
+  <div class="encabezado"><div><h1>Abrir y guardar</h1><p class="sutil">${bajada}</p></div></div>
   <div class="dos-col">
     <div class="tarjeta"><h2>Archivo de la obra</h2>
       <div class="zona-archivo" id="zona">${ICO.subir}<b>Arrastrá acá un archivo .obra.json</b><span class="sutil">o tocá para elegirlo</span><input type="file" id="archivo" accept=".json,application/json" hidden></div>
-      <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap"><button class="btn primario" id="bBajar">${ICO.bajar}Guardar como archivo</button></div>
+      <p class="sutil" style="margin:10px 0 0;font-size:13px">${enServidor ? 'Abrir un archivo reemplaza esta obra en el centro de mando, para todos. Se puede deshacer mientras no cierres la página.' : 'Abrir un archivo reemplaza el ejemplo en pantalla. No se guarda.'}</p>
+      <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap">${botonBajar}</div>
     </div>
     <div class="tarjeta"><h2>Empezar</h2><div class="accesos">
-      ${conEjemplo() ? `<button class="acceso" id="bEjemplo"><span class="ico">${ICO.obra}</span><span><b>Ejemplo ficticio: Edificio Las Acacias</b><span>Dos torres, 55 tareas, presupuesto por ítem, personal, riesgos y avance. Todos los datos son inventados. Reemplaza la obra abierta; se puede deshacer.</span></span></button>` : ''}
-      <button class="acceso" id="bVacia"><span class="ico">${ICO.mas}</span><span><b>Vaciar la obra</b><span>Reemplaza la obra abierta por una vacía; se puede deshacer</span></span></button>
+      ${enServidor ? '' : `<button class="acceso" id="bEjemplo"><span class="ico">${ICO.obra}</span><span><b>Volver a cargar el ejemplo</b><span>Descarta lo que cambiaste en el ejemplo.</span></span></button>`}
+      <button class="acceso" id="bVacia"><span class="ico">${ICO.mas}</span><span>${enServidor ? '<b>Vaciar la obra</b><span>Deja esta obra sin tareas en el centro de mando, para todos. Se puede deshacer mientras no cierres la página.</span>' : '<b>Vaciar el ejemplo</b><span>Deja el ejemplo sin tareas, solo en pantalla. No se guarda.</span>'}</span></button>
     </div>
     </div>
   </div>
@@ -7365,12 +7380,14 @@ function pArchivo(c) {
   zona.ondragover = (e) => { e.preventDefault(); zona.classList.add('encima'); }; zona.ondragleave = () => zona.classList.remove('encima');
   zona.ondrop = (e) => { e.preventDefault(); zona.classList.remove('encima'); e.dataTransfer.files[0] && abrirArchivo(e.dataTransfer.files[0]); };
   $('#bBajar', c).onclick = bajar;
-  if ($('#bEjemplo', c)) $('#bEjemplo', c).onclick = () => reemplazar(structuredClone(EJEMPLO), 'Ejemplo ficticio cargado');
-  $('#bVacia', c).onclick = () => reemplazar(obraVacia(), 'Obra nueva');
+  if ($('#bEjemplo', c)) $('#bEjemplo', c).onclick = () => reemplazar(structuredClone(EJEMPLO), 'Ejemplo ficticio cargado de nuevo');
+  $('#bVacia', c).onclick = () => reemplazar(obraVacia(), conEjemplo() ? 'Ejemplo vaciado' : 'Obra vaciada');
 }
 function reemplazar(nueva, txt) {
   const hacer = () => { obra = normalizar(nueva); if (!guardar()) return; simRapida = null; selId = selRubro = null; plegados = new Set(); pxDia = null; filtro = ''; mensaje(txt); location.hash = 'tareas'; ir(); };
-  if (obra.tareas.length) confirmar('Reemplazar la obra', `Lo que hay ahora en esta obra («${esc(obra.nombre)}», ${obra.tareas.length} tareas) se reemplaza para todos los que la usan. Se puede deshacer con «Deshacer» (Ctrl+Z) mientras no cierres la página.`, 'Reemplazar', hacer); else hacer();
+  const txtConf = conEjemplo() ? `Lo que hay ahora en el ejemplo (${obra.tareas.length} tareas) se reemplaza, solo en pantalla. Se puede deshacer con «Deshacer» (Ctrl+Z).`
+    : `Lo que hay ahora en esta obra («${esc(obra.nombre)}», ${obra.tareas.length} tareas) se reemplaza para todos los que la usan. Se puede deshacer con «Deshacer» (Ctrl+Z) mientras no cierres la página.`;
+  if (obra.tareas.length) confirmar(conEjemplo() ? 'Reemplazar el ejemplo' : 'Reemplazar la obra', txtConf, 'Reemplazar', hacer); else hacer();
 }
 function normalizar(o) {
   if (!o || typeof o !== 'object' || !Array.isArray(o.tareas)) throw new Error('no es una obra de este programa (le falta la lista de tareas)');
@@ -7480,7 +7497,7 @@ function abrirArchivo(file) {
 function bajar() {
   const nombre = (obra.nombre || 'obra').replace(/[\\/:*?"<>|]/g, '').trim() + '.obra.json';
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(obra, null, 1)], { type: 'application/json' })); a.download = nombre; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000); mensaje(`Guardado como «${nombre}» en Descargas`);
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000); mensaje(`Descargado «${nombre}» en la carpeta Descargas`);
 }
 
 // ---------- arranque ----------
